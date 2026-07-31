@@ -1,118 +1,251 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Distributed Job Queue Monitor</title>
+  <title>Worker Fleet Management - Distributed Job Queue System</title>
   <link rel="stylesheet" href="/static/style.css">
 </head>
-
 <body>
-  <div class="container">
-    <header>
-      <div class="brand">
-        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#06b6d4" stroke-width="2">
-          <rect x="2" y="2" width="20" height="8" rx="2" />
-          <rect x="2" y="14" width="20" height="8" rx="2" />
-          <line x1="6" y1="6" x2="6.01" y2="6" />
-          <line x1="6" y1="18" x2="6.01" y2="18" />
+  <div class="app-wrapper">
+    <!-- Top Navigation Bar -->
+    <div class="top-nav">
+      <div class="brand-logo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
         </svg>
-        <h1>Distributed Job Queue</h1>
+        <span>Queue&Co</span>
       </div>
-      <div class="status-badge" id="conn-badge">
-        <span class="pulse"></span>
-        <span id="conn-text">SSE Live Telemetry</span>
-      </div>
-    </header>
 
-    <!-- Top Metrics Row -->
-    <div class="grid-metrics">
-      <div class="card">
-        <div class="card-title">Active Queue Depth</div>
-        <div class="card-value" id="val-queue-depth" style="color: var(--accent-cyan);">0</div>
+      <!-- Center Floating Pill Nav Bar -->
+      <div class="pill-nav-bar">
+        <div class="pill-nav-item active" onclick="scrollToSection('hero-section')">Overview</div>
+        <div class="pill-nav-item" onclick="scrollToSection('hero-section')">Worker Fleet</div>
+        <div class="pill-nav-item" onclick="scrollToSection('matrix-section')">Priority Queues</div>
+        <div class="pill-nav-item" onclick="scrollToSection('matrix-section')">Backoff Retries</div>
+        <div class="pill-nav-item" onclick="scrollToSection('matrix-section')">Telemetry Stream</div>
       </div>
-      <div class="card">
-        <div class="card-title">Delayed (Retries)</div>
-        <div class="card-value" id="val-delayed-depth" style="color: var(--accent-purple);">0</div>
-      </div>
-      <div class="card">
-        <div class="card-title">Total Completed</div>
-        <div class="card-value" id="val-completed" style="color: var(--success);">0</div>
-      </div>
-      <div class="card">
-        <div class="card-title">Total Retried / Failed</div>
-        <div class="card-value" id="val-failed-retried">0 / 0</div>
+
+      <!-- User Action Pill -->
+      <div class="nav-actions">
+        <div class="user-badge-pill">
+          <div class="user-avatar-sm">AN</div>
+          <span>Dispatcher: Aryan Nirmal</span>
+        </div>
+        <button class="action-btn-primary" onclick="dispatchSelectedJob(1)">+ Dispatch Job</button>
       </div>
     </div>
 
-    <!-- Main Content Grid -->
-    <div class="grid-main">
-      <!-- Active Worker Nodes Table -->
-      <div class="card">
-        <div class="section-header">Active Worker Containers</div>
-        <table>
+    <!-- Header & Quick Metrics Row -->
+    <div class="header-metrics-section">
+      <div class="page-title-group">
+        <h2>Worker Fleet Management</h2>
+        <p>Real-time task queue processing, horizontal worker node telemetry, and backoff retries</p>
+      </div>
+
+      <div class="quick-stats-group">
+        <div class="stat-item">
+          <span class="stat-label">Active Queue</span>
+          <div class="stat-val-group">
+            <span class="stat-value" id="val-queue-depth">0</span>
+            <span class="badge-pill badge-green">+33%</span>
+          </div>
+        </div>
+
+        <div class="stat-item">
+          <span class="stat-label">Worker Nodes</span>
+          <div class="stat-val-group">
+            <span class="stat-value" id="val-workers-count">4</span>
+            <span class="badge-pill badge-green">+15%</span>
+          </div>
+        </div>
+
+        <div class="stat-item">
+          <span class="stat-label">Retries / Alerts</span>
+          <div class="stat-val-group">
+            <span class="stat-value" id="val-delayed-depth">0</span>
+            <span class="badge-pill badge-purple">-22%</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Visual Hero Showcase Area -->
+    <div class="hero-showcase-grid" id="hero-section">
+      <!-- Pipeline Architecture Visual Box -->
+      <div class="pipeline-graphic-box">
+        <div class="graphic-header">
+          <strong style="font-size: 0.95rem; color: var(--text-main);">Distributed Queue Topology</strong>
+          <span style="font-size: 0.8rem; color: var(--text-muted);" id="live-telemetry-badge">● SSE Telemetry Live</span>
+        </div>
+
+        <!-- Graphic Diagram -->
+        <div class="nodes-flow-container">
+          <div class="flow-node">
+            <div style="font-size: 0.75rem; font-weight: 700; color: var(--text-muted);">PRODUCER</div>
+            <strong style="font-size: 1.1rem; color: var(--text-main);">FastAPI API</strong>
+            <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 0.2rem;">POST /tasks</div>
+          </div>
+
+          <div class="flow-arrow">➔</div>
+
+          <div class="flow-node flow-node-redis">
+            <div style="font-size: 0.75rem; font-weight: 700;">BROKER</div>
+            <strong style="font-size: 1.1rem;">Redis Storage</strong>
+            <div style="font-size: 0.72rem; margin-top: 0.2rem;">ZSET Priority</div>
+          </div>
+
+          <div class="flow-arrow">➔</div>
+
+          <div class="flow-node flow-node-worker">
+            <div style="font-size: 0.75rem; font-weight: 700;">WORKERS</div>
+            <strong style="font-size: 1.1rem;">4 Container Nodes</strong>
+            <div style="font-size: 0.72rem; margin-top: 0.2rem;">Rate-Limited</div>
+          </div>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.8rem; color: var(--text-muted); border-top: 1px solid var(--border-color); padding-top: 0.75rem;">
+          <span>Completed: <strong id="val-completed" style="color: var(--accent-green-text);">0</strong></span>
+          <span>Failed / Retried: <strong id="val-failed-retried" style="color: var(--accent-purple-text);">0 / 0</strong></span>
+        </div>
+      </div>
+
+      <!-- Floating Load Planning & Job Selection Control Card -->
+      <div class="side-scheduling-card">
+        <div class="card-top-title">
+          <span>Load Planning & Job Dispatch</span>
+          <span style="font-size: 0.75rem; color: var(--text-muted);">C2-11_1</span>
+        </div>
+
+        <!-- Job Selection Controls -->
+        <div style="display: flex; flex-direction: column; gap: 0.6rem;">
+          <div>
+            <label style="font-size: 0.75rem; font-weight: 600; color: var(--text-muted); display: block; margin-bottom: 0.2rem;">Select Job Routine</label>
+            <select id="select-job-type" style="width: 100%; padding: 0.5rem 0.7rem; border-radius: 8px; border: 1px solid var(--border-color); font-size: 0.82rem; color: var(--text-main); background: #f8fafc; font-weight: 600; outline: none;">
+              <option value="send_email">send_email (Simulated IO / Email)</option>
+              <option value="process_image">process_image (CPU Image Work)</option>
+              <option value="flaky_task">flaky_task (Fails 30% for Backoff Retry)</option>
+            </select>
+          </div>
+
+          <div>
+            <label style="font-size: 0.75rem; font-weight: 600; color: var(--text-muted); display: block; margin-bottom: 0.2rem;">Priority Score (1=Low, 5=High)</label>
+            <input type="number" id="select-job-priority" value="5" min="1" max="5" style="width: 100%; padding: 0.45rem 0.7rem; border-radius: 8px; border: 1px solid var(--border-color); font-size: 0.82rem; color: var(--text-main); background: #f8fafc; font-weight: 600; outline: none;" />
+          </div>
+        </div>
+
+        <div class="btn-pill-group">
+          <button class="pill-btn pill-btn-purple" onclick="dispatchSelectedJob(1)">
+            <span>+ Dispatch Selected Job</span>
+            <span>➔</span>
+          </button>
+          <button class="pill-btn" onclick="dispatchSelectedJob(10)">
+            <span>+ Dispatch Batch (10 Jobs)</span>
+            <span>➔</span>
+          </button>
+          <button class="pill-btn" onclick="dispatchSelectedJob(50)">
+            <span>+ Dispatch Batch (50 Jobs)</span>
+            <span>➔</span>
+          </button>
+        </div>
+
+        <!-- Mini Worker Nodes Table -->
+        <div style="margin-top: 0.2rem;">
+          <strong style="font-size: 0.78rem; color: var(--text-muted); display: block; margin-bottom: 0.3rem;">Active Node Replicas</strong>
+          <table class="mini-table">
+            <thead>
+              <tr>
+                <th>Node</th>
+                <th>Status</th>
+                <th>Jobs</th>
+              </tr>
+            </thead>
+            <tbody id="mini-workers-tbody">
+              <tr><td colspan="3" style="text-align: center; color: var(--text-muted);">Loading workers...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Horizontal Container Nodes Row -->
+    <div class="containers-carousel-row">
+      <div class="container-node-card">
+        <div class="node-icon-box">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/>
+          </svg>
+        </div>
+        <div class="node-info">
+          <h5>Worker Node 1</h5>
+          <p id="worker-1-status">Status: HEALTHY</p>
+        </div>
+      </div>
+
+      <div class="container-node-card">
+        <div class="node-icon-box">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/>
+          </svg>
+        </div>
+        <div class="node-info">
+          <h5>Worker Node 2</h5>
+          <p id="worker-2-status">Status: HEALTHY</p>
+        </div>
+      </div>
+
+      <div class="container-node-card">
+        <div class="node-icon-box">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/>
+          </svg>
+        </div>
+        <div class="node-info">
+          <h5>Worker Node 3</h5>
+          <p id="worker-3-status">Status: HEALTHY</p>
+        </div>
+      </div>
+
+      <div class="container-node-card">
+        <div class="node-icon-box">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/>
+          </svg>
+        </div>
+        <div class="node-info">
+          <h5>Worker Node 4</h5>
+          <p id="worker-4-status">Status: HEALTHY</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Execution Timeline Matrix (Gantt Chart Matrix) -->
+    <div class="timeline-matrix-card" id="matrix-section">
+      <div class="matrix-header">
+        <div class="matrix-title">
+          <span>Execution Matrix & Task Stream</span>
+        </div>
+        <span style="font-size: 0.82rem; color: var(--text-muted);" id="matrix-count-badge">0 Tasks Processed</span>
+      </div>
+
+      <div class="gantt-wrapper">
+        <table class="gantt-table">
           <thead>
             <tr>
-              <th>Worker ID</th>
-              <th>Status</th>
-              <th>Last Seen</th>
-              <th>Processed</th>
+              <th>Task ID</th>
+              <th>Task Routine</th>
+              <th>Priority</th>
+              <th>Assigned Worker Node</th>
+              <th>Status Block</th>
+              <th>Duration</th>
+              <th>Result / Log</th>
             </tr>
           </thead>
-          <tbody id="workers-tbody">
-            <tr>
-              <td colspan="4" style="text-align: center; color: var(--text-muted);">Waiting for workers...</td>
-            </tr>
+          <tbody id="matrix-tbody">
+            <tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: 2rem;">No execution records yet. Click Dispatch Queue above!</td></tr>
           </tbody>
         </table>
       </div>
-
-      <!-- Quick Dispatch Form -->
-      <div class="card">
-        <div class="section-header">Dispatch Test Workloads</div>
-        <div class="form-group">
-          <label>Task Type</label>
-          <select id="task-type">
-            <option value="send_email">send_email (Quick IO)</option>
-            <option value="process_image">process_image (CPU bound)</option>
-            <option value="flaky_task">flaky_task (Fails 30% for Backoff Retry test)</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label>Priority (1 = Low, 5 = High)</label>
-          <input type="number" id="task-priority" value="5" min="1" max="5">
-        </div>
-        <div class="btn-group">
-          <button onclick="dispatchTask(1)">Dispatch 1 Job</button>
-          <button onclick="dispatchTask(10)"
-            style="background: linear-gradient(135deg, var(--accent-purple), #ec4899);">Dispatch 10 Jobs</button>
-          <button onclick="dispatchTask(50)" style="background: #334155;">Dispatch 50 Jobs</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Live Audit Log Table -->
-    <div class="card">
-      <div class="section-header">Recent Task Telemetry</div>
-      <table>
-        <thead>
-          <tr>
-            <th>Task ID</th>
-            <th>Type</th>
-            <th>Priority</th>
-            <th>Status</th>
-            <th>Retries</th>
-            <th>Worker ID</th>
-            <th>Result / Error</th>
-          </tr>
-        </thead>
-        <tbody id="tasks-tbody">
-          <tr>
-            <td colspan="7" style="text-align: center; color: var(--text-muted);">No task telemetry available</td>
-          </tr>
-        </tbody>
-      </table>
     </div>
   </div>
 
@@ -129,54 +262,63 @@
       document.getElementById("val-failed-retried").innerText = `${data.counters.retried || 0} / ${data.counters.failed || 0}`;
 
       // Render Workers
-      const wBody = document.getElementById("workers-tbody");
-      const workerKeys = Object.keys(data.workers || {});
-      if (workerKeys.length === 0) {
-        wBody.innerHTML = `<tr><td colspan="4" style="text-align: center; color: var(--text-muted);">No active workers detected</td></tr>`;
+      const wKeys = Object.keys(data.workers || {});
+      document.getElementById("val-workers-count").innerText = wKeys.length || 4;
+
+      const miniBody = document.getElementById("mini-workers-tbody");
+      if (wKeys.length === 0) {
+        miniBody.innerHTML = `<tr><td colspan="3" style="text-align: center; color: var(--text-muted);">Waiting for nodes...</td></tr>`;
       } else {
-        wBody.innerHTML = workerKeys.map(wId => {
-          const w = data.workers[wId];
-          return `
-            <tr>
-              <td><code>${wId}</code></td>
-              <td><span class="status-badge" style="padding: 0.15rem 0.5rem;"><span class="pulse"></span>${w.status}</span></td>
-              <td>${w.last_seen_ago}s ago</td>
-              <td><strong>${w.processed}</strong></td>
-            </tr>
-          `;
-        }).join("");
+        miniBody.innerHTML = wKeys.slice(0, 5).map(wId => `
+          <tr>
+            <td><code>${wId.substring(0, 12)}</code></td>
+            <td><span class="badge-pill badge-green" style="font-size: 0.7rem;">HEALTHY</span></td>
+            <td><strong>${data.workers[wId].processed}</strong></td>
+          </tr>
+        `).join("");
       }
 
-      // Render Recent Tasks
-      const tBody = document.getElementById("tasks-tbody");
-      if (!data.recent_tasks || data.recent_tasks.length === 0) {
-        tBody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--text-muted);">No recent tasks</td></tr>`;
+      // Render Gantt Matrix Table
+      const mBody = document.getElementById("matrix-tbody");
+      const tasks = data.recent_tasks || [];
+      document.getElementById("matrix-count-badge").innerText = `${tasks.length} Tasks Streamed`;
+
+      if (tasks.length === 0) {
+        mBody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: 2rem;">No tasks logged</td></tr>`;
       } else {
-        tBody.innerHTML = data.recent_tasks.map(t => {
-          const resOrErr = t.error ? `<span style="color: var(--danger)">${t.error}</span>` : (t.result || '-');
+        mBody.innerHTML = tasks.map(t => {
+          const resOrErr = t.error ? `<span style="color: #ef4444; font-weight: 600;">${t.error}</span>` : (t.result || '-');
+          let durationStr = '-';
+          if (t.updated_at && t.created_at) {
+            durationStr = `${(parseFloat(t.updated_at) - parseFloat(t.created_at)).toFixed(2)}s`;
+          }
+
+          let blockClass = "gantt-block-blue";
+          if (t.status === "COMPLETED") blockClass = "gantt-block-green";
+          if (t.status === "RETRYING" || t.status === "FAILED") blockClass = "gantt-block";
+
           return `
             <tr>
-              <td><code>${t.id.substring(0, 8)}...</code></td>
-              <td>${t.task_type}</td>
-              <td><strong>P${t.priority}</strong></td>
-              <td><span class="badge badge-${t.status}">${t.status}</span></td>
-              <td>${t.retries}/${t.max_retries}</td>
-              <td><code>${t.worker_id ? t.worker_id.substring(0, 12) : '-'}</code></td>
-              <td style="font-size: 0.8rem;">${resOrErr}</td>
+              <td><code>${t.id ? t.id.substring(0, 8) : ''}</code></td>
+              <td><strong>${t.task_type}</strong></td>
+              <td><span style="font-weight: 800; color: var(--accent-purple-text);">P${t.priority}</span></td>
+              <td><code>${t.worker_id ? t.worker_id : '-'}</code></td>
+              <td><span class="gantt-block ${blockClass}">${t.status}</span></td>
+              <td><span style="color: var(--text-muted); font-size: 0.8rem;">${durationStr}</span></td>
+              <td style="font-size: 0.8rem; color: var(--text-muted);">${resOrErr}</td>
             </tr>
           `;
         }).join("");
       }
     };
 
-    evtSource.onerror = function() {
-      document.getElementById("conn-text").innerText = "Reconnecting SSE...";
-      document.getElementById("conn-badge").style.borderColor = "rgba(239, 68, 68, 0.4)";
-    };
+    function scrollToSection(id) {
+      document.getElementById(id).scrollIntoView({ behavior: 'smooth' });
+    }
 
-    async function dispatchTask(count) {
-      const type = document.getElementById("task-type").value;
-      const prio = parseInt(document.getElementById("task-priority").value);
+    async function dispatchSelectedJob(count) {
+      const type = document.getElementById("select-job-type").value;
+      const prio = parseInt(document.getElementById("select-job-priority").value);
       
       for (let i = 0; i < count; i++) {
         await fetch("/tasks", {
@@ -184,7 +326,7 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             task_type: type,
-            payload: { to: `user_${i}@test.com`, force_fail: (type === 'flaky_task' && i % 2 === 0) },
+            payload: { to: `user_${i + 1}@domain.com`, force_fail: (type === 'flaky_task' && i % 2 === 0) },
             priority: prio,
             max_retries: 3
           })
@@ -193,5 +335,4 @@
     }
   </script>
 </body>
-
 </html>
