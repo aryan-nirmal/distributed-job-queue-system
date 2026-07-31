@@ -7,9 +7,9 @@ A high-performance, fault-tolerant distributed task queue engine built with **Py
 ## Key Features
 
 - **Priority Queue Scheduling**: Uses Redis Sorted Sets (`ZSET`) to ensure high-priority tasks (e.g., P5) execute before lower-priority tasks.
-- **Exponential Backoff Retry Logic**: Automatic retry scheduling ($2^{\text{retry\_count}}$ seconds delay) for transient failures, moving tasks to a delayed queue before re-enqueueing.
+- **Exponential Backoff Retry Logic**: Automatic retry scheduling (`2^retries` seconds delay) for transient failures, moving tasks to a delayed queue before re-enqueueing.
 - **Per-Worker Rate Limiting**: Built-in token bucket algorithm preventing worker nodes from overwhelming downstream services or APIs.
-- **Horizontal Container Scaling**: Docker Compose setup supporting $N$ worker container replicas (`docker-compose up --scale worker=4`).
+- **Horizontal Container Scaling**: Docker Compose setup supporting multiple worker container replicas (`docker-compose up --scale worker=4`).
 - **Real-Time SSE Telemetry Dashboard**: Live monitoring web UI powered by FastAPI Server-Sent Events (SSE), streaming queue depth, container heartbeats, completion rates, and historical logs without page reloads.
 
 ---
