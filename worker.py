@@ -51,8 +51,10 @@ def run_worker():
             # Pop highest priority task
             task = engine.pop_task(worker_id)
             if not task:
+                # Sleep briefly when queue is empty to avoid CPU spinning
                 time.sleep(0.1)
                 continue
+
 
             task_id = task["id"]
             task_type = task["task_type"]
