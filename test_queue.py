@@ -24,6 +24,7 @@ def test_flaky_task_retry_logic():
         assert "Simulated network timeout" in str(e)
         print("[PASS] test_flaky_task_retry_logic")
 
+
 if __name__ == "__main__":
     test_rate_limiter()
     test_task_execution()
