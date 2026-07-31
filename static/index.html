@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Distributed Job Queue Monitor</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#06b6d4" stroke-width="2">
+          <rect x="2" y="2" width="20" height="8" rx="2" />
+          <rect x="2" y="14" width="20" height="8" rx="2" />
+          <line x1="6" y1="6" x2="6.01" y2="6" />
+          <line x1="6" y1="18" x2="6.01" y2="18" />
+        </svg>
+        <h1>Distributed Job Queue</h1>
+      </div>
+      <div class="status-badge" id="conn-badge">
+        <span class="pulse"></span>
+        <span id="conn-text">SSE Live Telemetry</span>
+      </div>
+    </header>
+
+    <!-- Top Metrics Row -->
+    <div class="grid-metrics">
+      <div class="card">
+        <div class="card-title">Active Queue Depth</div>
+        <div class="card-value" id="val-queue-depth" style="color: var(--accent-cyan);">0</div>
+      </div>
+      <div class="card">
+        <div class="card-title">Delayed (Retries)</div>
+        <div class="card-value" id="val-delayed-depth" style="color: var(--accent-purple);">0</div>
+      </div>
+      <div class="card">
+        <div class="card-title">Total Completed</div>
+        <div class="card-value" id="val-completed" style="color: var(--success);">0</div>
+      </div>
+      <div class="card">
+        <div class="card-title">Total Retried / Failed</div>
+        <div class="card-value" id="val-failed-retried">0 / 0</div>
+      </div>
+    </div>
+
+    <!-- Main Content Grid -->
+    <div class="grid-main">
+      <!-- Active Worker Nodes Table -->
+      <div class="card">
+        <div class="section-header">Active Worker Containers</div>
+        <table>
+          <thead>
+            <tr>
+              <th>Worker ID</th>
+              <th>Status</th>
+              <th>Last Seen</th>
+              <th>Processed</th>
+            </tr>
+          </thead>
+          <tbody id="workers-tbody">
+            <tr>
+              <td colspan="4" style="text-align: center; color: var(--text-muted);">Waiting for workers...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Quick Dispatch Form -->
+      <div class="card">
+        <div class="section-header">Dispatch Test Workloads</div>
+        <div class="form-group">
+          <label>Task Type</label>
+          <select id="task-type">
+            <option value="send_email">send_email (Quick IO)</option>
+            <option value="process_image">process_image (CPU bound)</option>
+            <option value="flaky_task">flaky_task (Fails 30% for Backoff Retry test)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Priority (1 = Low, 5 = High)</label>
+          <input type="number" id="task-priority" value="5" min="1" max="5">
+        </div>
+        <div class="btn-group">
+          <button onclick="dispatchTask(1)">Dispatch 1 Job</button>
+          <button onclick="dispatchTask(10)"
+            style="background: linear-gradient(135deg, var(--accent-purple), #ec4899);">Dispatch 10 Jobs</button>
+          <button onclick="dispatchTask(50)" style="background: #334155;">Dispatch 50 Jobs</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Live Audit Log Table -->
+    <div class="card">
+      <div class="section-header">Recent Task Telemetry</div>
+      <table>
+        <thead>
+          <tr>
+            <th>Task ID</th>
+            <th>Type</th>
+            <th>Priority</th>
+            <th>Status</th>
+            <th>Retries</th>
+            <th>Worker ID</th>
+            <th>Result / Error</th>
+          </tr>
+        </thead>
+        <tbody id="tasks-tbody">
+          <tr>
+            <td colspan="7" style="text-align: center; color: var(--text-muted);">No task telemetry available</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const evtSource = new EventSource("/api/stream");
+    
+    evtSource.onmessage = function(event) {
+      const data = JSON.parse(event.data);
+      if (data.error) return;
+
+      document.getElementById("val-queue-depth").innerText = data.queue_depth;
+      document.getElementById("val-delayed-depth").innerText = data.delayed_depth;
+      document.getElementById("val-completed").innerText = data.counters.completed || 0;
+      document.getElementById("val-failed-retried").innerText = `${data.counters.retried || 0} / ${data.counters.failed || 0}`;
+
+      // Render Workers
+      const wBody = document.getElementById("workers-tbody");
+      const workerKeys = Object.keys(data.workers || {});
+      if (workerKeys.length === 0) {
+        wBody.innerHTML = `<tr><td colspan="4" style="text-align: center; color: var(--text-muted);">No active workers detected</td></tr>`;
+      } else {
+        wBody.innerHTML = workerKeys.map(wId => {
+          const w = data.workers[wId];
+          return `
+            <tr>
+              <td><code>${wId}</code></td>
+              <td><span class="status-badge" style="padding: 0.15rem 0.5rem;"><span class="pulse"></span>${w.status}</span></td>
+              <td>${w.last_seen_ago}s ago</td>
+              <td><strong>${w.processed}</strong></td>
+            </tr>
+          `;
+        }).join("");
+      }
+
+      // Render Recent Tasks
+      const tBody = document.getElementById("tasks-tbody");
+      if (!data.recent_tasks || data.recent_tasks.length === 0) {
+        tBody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--text-muted);">No recent tasks</td></tr>`;
+      } else {
+        tBody.innerHTML = data.recent_tasks.map(t => {
+          const resOrErr = t.error ? `<span style="color: var(--danger)">${t.error}</span>` : (t.result || '-');
+          return `
+            <tr>
+              <td><code>${t.id.substring(0, 8)}...</code></td>
+              <td>${t.task_type}</td>
+              <td><strong>P${t.priority}</strong></td>
+              <td><span class="badge badge-${t.status}">${t.status}</span></td>
+              <td>${t.retries}/${t.max_retries}</td>
+              <td><code>${t.worker_id ? t.worker_id.substring(0, 12) : '-'}</code></td>
+              <td style="font-size: 0.8rem;">${resOrErr}</td>
+            </tr>
+          `;
+        }).join("");
+      }
+    };
+
+    evtSource.onerror = function() {
+      document.getElementById("conn-text").innerText = "Reconnecting SSE...";
+      document.getElementById("conn-badge").style.borderColor = "rgba(239, 68, 68, 0.4)";
+    };
+
+    async function dispatchTask(count) {
+      const type = document.getElementById("task-type").value;
+      const prio = parseInt(document.getElementById("task-priority").value);
+      
+      for (let i = 0; i < count; i++) {
+        await fetch("/tasks", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            task_type: type,
+            payload: { to: `user_${i}@test.com`, force_fail: (type === 'flaky_task' && i % 2 === 0) },
+            priority: prio,
+            max_retries: 3
+          })
+        });
+      }
+    }
+  </script>
+</body>
+
+</html>
