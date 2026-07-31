@@ -1,0 +1,18 @@
+# Byte-compiled / optimized files
+__pycache__/
+*.py[cod]
+*$py.class
+dump.rdb
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# IDE & OS files
+.DS_Store
+.vscode/
+.idea/
+
+# Logs
+*.log
