@@ -7,7 +7,9 @@ import redis
 # ponytail: minimal Redis wrapper using standard Redis primitives (ZSET, HASH)
 class QueueEngine:
     def __init__(self, host="localhost", port=6379, db=0):
+        # Use connection pool for thread-safe Redis access
         self.r = redis.Redis(host=host, port=port, db=db, decode_responses=True)
+
 
     def enqueue_task(self, task_type: str, payload: dict, priority: int = 3, max_retries: int = 3) -> str:
         task_id = str(uuid.uuid4())
