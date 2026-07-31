@@ -187,4 +187,5 @@ distributed-job-queue/
 
 ## License
 
-MIT License
+MIT License - feel free to use and adapt in your own distributed systems.
+
