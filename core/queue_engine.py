@@ -4,12 +4,14 @@ import time
 import uuid
 import redis
 
-# ponytail: minimal Redis wrapper using standard Redis primitives (ZSET, HASH)
+
 class QueueEngine:
+    """Core Redis Task Queue Engine supporting Priority Queueing, 
+    Exponential Backoff Retries, and Telemetry Tracking."""
+    
     def __init__(self, host="localhost", port=6379, db=0):
         # Use connection pool for thread-safe Redis access
         self.r = redis.Redis(host=host, port=port, db=db, decode_responses=True)
-
 
     def enqueue_task(self, task_type: str, payload: dict, priority: int = 3, max_retries: int = 3) -> str:
         task_id = str(uuid.uuid4())
@@ -25,22 +27,23 @@ class QueueEngine:
             "created_at": now,
             "updated_at": now,
             "worker_id": "",
-            "error": ""
+            "error": "",
+            "result": ""
         }
         
-        # Store metadata in Hash and add to Priority ZSET (higher score = popped first)
         pipe = self.r.pipeline()
         pipe.hset(f"task:{task_id}", mapping=task_data)
         pipe.zadd("queue:tasks", {task_id: float(priority)})
+        pipe.lpush("tasks:history", task_id)
+        pipe.ltrim("tasks:history", 0, 199)
         pipe.hincrby("metrics:counters", "enqueued", 1)
         pipe.execute()
         
         return task_id
 
     def process_delayed_tasks(self):
-        """Move due tasks from queue:delayed to queue:tasks."""
+        """Move due tasks from queue:delayed to queue:tasks based on timestamp."""
         now = time.time()
-        # Find tasks in delayed queue where score <= now
         due_tasks = self.r.zrangebyscore("queue:delayed", 0, now)
         for task_id in due_tasks:
             priority = self.r.hget(f"task:{task_id}", "priority") or 3
@@ -51,9 +54,9 @@ class QueueEngine:
             pipe.execute()
 
     def pop_task(self, worker_id: str) -> dict | None:
+        """Atomically pop the highest priority task available."""
         self.process_delayed_tasks()
         
-        # Atomically pop highest priority task from ZSET
         popped = self.r.zpopmax("queue:tasks")
         if not popped:
             return None
@@ -63,7 +66,6 @@ class QueueEngine:
         if not task_data:
             return None
 
-        # Update task state to PROCESSING
         now = time.time()
         self.r.hset(f"task:{task_id}", mapping={
             "status": "PROCESSING",
@@ -77,6 +79,7 @@ class QueueEngine:
         return task_data
 
     def complete_task(self, task_id: str, result: str = "success"):
+        """Mark task state as COMPLETED and increment metrics."""
         now = time.time()
         pipe = self.r.pipeline()
         pipe.hset(f"task:{task_id}", mapping={
@@ -88,6 +91,7 @@ class QueueEngine:
         pipe.execute()
 
     def retry_or_fail_task(self, task_id: str, error_msg: str):
+        """Schedule task retry with exponential backoff or mark as FAILED."""
         now = time.time()
         task_data = self.r.hgetall(f"task:{task_id}")
         if not task_data:
@@ -97,7 +101,6 @@ class QueueEngine:
         max_retries = int(task_data.get("max_retries", 3))
 
         if retries <= max_retries:
-            # Exponential backoff: 2^retries seconds delay
             delay = 2 ** retries
             scheduled_time = now + delay
             
@@ -123,11 +126,13 @@ class QueueEngine:
             pipe.execute()
 
     def record_heartbeat(self, worker_id: str, processed_count: int):
+        """Record worker node heartbeat timestamp and task counter."""
         now = time.time()
         data = json.dumps({"last_seen": now, "processed": processed_count})
         self.r.hset("workers:active", worker_id, data)
 
     def get_stats(self) -> dict:
+        """Fetch system-wide queue metrics, worker health, and recent task execution history."""
         now = time.time()
         queue_depth = self.r.zcard("queue:tasks")
         delayed_depth = self.r.zcard("queue:delayed")
@@ -140,7 +145,6 @@ class QueueEngine:
             "retried": int(raw_counters.get("retried", 0))
         }
 
-        # Active workers (seen in last 10s)
         raw_workers = self.r.hgetall("workers:active")
         active_workers = {}
         for w_id, w_data in raw_workers.items():
@@ -155,24 +159,19 @@ class QueueEngine:
             except Exception:
                 pass
 
-        # Fetch 15 most recent task IDs for dashboard feed
-        keys = self.r.keys("task:*")
+        task_ids = self.r.lrange("tasks:history", 0, 99)
         recent_tasks = []
-        for k in keys[:15]:
-            t_data = self.r.hgetall(k)
-            if t_data:
-                recent_tasks.append(t_data)
-        
-        # Sort recent tasks by updated_at
-        recent_tasks.sort(key=lambda x: float(x.get("updated_at", 0)), reverse=True)
+        if task_ids:
+            pipe = self.r.pipeline()
+            for tid in task_ids:
+                pipe.hgetall(f"task:{tid}")
+            results = pipe.execute()
+            for t_data in results:
+                if t_data and "id" in t_data:
+                    recent_tasks.append(t_data)
 
         return {
             "queue_depth": queue_depth,
-            "delayed_depth": delayed_depth,
-            "counters": counters,
-            "workers": active_workers,
-            "recent_tasks": recent_tasks[:10]
-        }
             "delayed_depth": delayed_depth,
             "counters": counters,
             "workers": active_workers,
