@@ -1,0 +1,16 @@
+=== distributed-job-queue-system Benchmark (benchmarks/2026-12-15-fail50-run2.txt) ===
+Date: 2026-12-15
+Machine: Apple M3, 8 GB RAM, macOS 26.4.1
+Python: 3.11.14 | Redis: 8.10.0 (local localhost:6379)
+Workers: 4 (worker-1..worker-4, RateLimiter max_rate_per_sec=15)
+Command: .venv/bin/python load_test.py --profile fail50 --total 2600 --concurrency 20 --seed 202 --api-url http://127.0.0.1:8008/tasks --wait-drain
+
+Starting Benchmark: Sending 2600 tasks (profile=fail50, concurrency=20, wait_drain=True)...
+Finished Enqueue: 2600/2600 tasks accepted in 1.67s (93522.7 enqueue/min)
+Full Drain Wall-Clock: 83.87s | Workers Active: 4
+Counters Delta: enqueued=2600, completed=1300, failed=1361, retried=3911
+Terminal Throughput (completed+failed): 1903.7 tasks/min
+Completed-Only Throughput: 930.0 tasks/min
+Worker Attempts Throughput (completed+retried+failed): 4701.6 attempts/min
+Steady-State Window (5.2s -> 82.0s, 76.8s): terminal=1920.3 tasks/min | completed=879.2 tasks/min | attempts=4779.9 attempts/min
+Latency (all terminal): p50=38.30s, p95=75.42s | Latency (completed only): p50=30.47s, p95=64.62s
